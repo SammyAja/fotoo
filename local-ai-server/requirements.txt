@@ -1,0 +1,8 @@
+# Server AI lokal Thermal Photo Studio. Jangan pasang paket "onnxruntime" (CPU) bersamaan dengan onnxruntime-gpu.
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+numpy>=1.26
+opencv-python-headless>=4.9
+onnxruntime-gpu[cuda,cudnn]>=1.21
+# Opsional, mempercepat endpoint /thermal-optimize: pip install numba
