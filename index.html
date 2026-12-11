@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thermal Photo Studio</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header><h1>Thermal Photo Studio</h1><p id="printerInfo">Printer: IWARE LP-T360 · belum terhubung</p></header>
+<main>
+  <section class="stage">
+    <div class="tabs" role="tablist">
+      <button class="tab" data-view="before">Asli</button>
+      <button class="tab on" data-view="manual">Manual</button>
+      <button class="tab" data-view="ai">AI</button>
+      <button class="tab" data-view="after">Thermal</button>
+    </div>
+    <div class="paper-wrap">
+      <p id="empty" class="empty">Pilih foto dari galeri atau ambil dengan kamera untuk mulai.</p>
+      <canvas id="before" hidden></canvas><canvas id="manual" hidden></canvas><canvas id="ai" hidden></canvas><canvas id="after" hidden></canvas>
+    </div>
+    <p id="stats" class="stats"></p>
+    <p id="aiInfo" class="stats"></p>
+    <p id="jobInfo" class="stats"></p>
+    <p id="densityInfo" class="stats"></p>
+    <pre id="jobSummary" class="summary"></pre>
+    <p id="error" class="error" role="alert" hidden></p>
+  </section>
+
+  <section class="panel">
+    <nav class="steps">
+      <button class="step on" data-go="manual">1 Edit manual</button>
+      <button class="step" data-go="ai">2 AI Cleanup</button>
+      <button class="step" data-go="thermal">3 Thermal &amp; cetak</button>
+    </nav>
+
+    <div data-stage="manual" class="stagebox">
+      <div class="row">
+        <label class="btn primary">Pilih foto<input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp" hidden></label>
+        <label class="btn">Kamera<input id="cameraInput" type="file" accept="image/*" capture="environment" hidden></label>
+        <button class="btn" id="rotate">Putar 90°</button>
+      </div>
+      <div id="ctl-manual"></div>
+      <div class="row"><button class="btn" id="auto">Saran otomatis</button><button class="btn" id="reset">Reset Changes</button></div>
+      <button class="btn primary wide" id="toAI">Continue to AI Enhancement</button>
+    </div>
+
+    <div data-stage="ai" class="stagebox" hidden>
+      <p class="note">Foto diproses di laptop Anda saja (tanpa layanan cloud). Jika server AI lokal online, hapus background memakai model neural dan denoise memakai GPU; jika tidak, dipakai pembersih bawaan browser (CPU). Hasil tidak menjamin semua noise hilang tanpa mengubah detail, jadi periksa wajah sebelum lanjut.</p>
+      <fieldset>
+        <legend>AI GPU lokal</legend>
+        <label class="check"><input type="checkbox" id="useGpu" checked> Pakai server AI lokal bila online</label>
+        <label class="field">Alamat server<input id="laiUrl"></label>
+        <label class="field">Token lokal<input id="laiToken" type="password" autocomplete="off" placeholder="tempel dari jendela server"></label>
+        <div class="row"><button class="btn" id="laiConnect">Hubungkan</button><button class="btn" id="laiUnload">Bebaskan VRAM</button></div>
+        <dl id="laiStatus" class="status"></dl>
+        <p id="laiHelp" class="note" hidden></p>
+      </fieldset>
+      <div class="seg" id="level">
+        <button data-level="light">Light Cleanup</button><button data-level="balanced">Balanced Cleanup</button><button data-level="strong">Strong Cleanup</button>
+      </div>
+      <label class="field">Background
+        <select id="aiBg"><option value="clean">Dibersihkan (dilembutkan dan dicerahkan)</option><option value="white">Putih polos</option></select>
+      </label>
+      <div id="ctl-ai"></div>
+      <div class="seg" id="brushes">
+        <button data-brush="protect">Kuas: lindungi subjek</button><button data-brush="erase">Kuas: hapus background</button><button id="clearEdits">Hapus coretan</button>
+      </div>
+      <label class="check"><input type="checkbox" id="showMask" checked> Tampilkan area subjek (rona ungu)</label>
+      <button class="btn primary wide" id="runAI">Jalankan AI Cleanup</button>
+      <div class="row">
+        <button class="btn" id="applyAI">Apply AI Result</button>
+        <button class="btn" id="backManual">Back to Manual Editing</button>
+        <button class="btn" id="skipAI">Lewati AI</button>
+      </div>
+      <button class="btn" id="resetAI">Reset Changes</button>
+    </div>
+
+    <div data-stage="thermal" class="stagebox" hidden>
+      <label class="field">Mode konversi
+        <select id="mode"></select>
+      </label>
+      <div class="row two">
+        <label class="field">Protokol printer<select id="protocol"></select></label>
+        <label class="field">Media
+          <select id="media"><option value="gap">Label bergap</option><option value="continuous">Kontinu</option><option value="blackmark">Black mark</option></select>
+        </label>
+      </div>
+      <div id="ctl-thermal"></div>
+      <fieldset>
+        <legend>Printer</legend>
+        <label class="field">Jalur koneksi<select id="transport"></select></label>
+        <label class="field" id="deviceRow" hidden>Printer yang sudah dipasangkan<select id="device"></select></label>
+        <label class="field" id="uuidRow" hidden>UUID service tambahan (BLE, opsional)<input id="uuid" placeholder="pisahkan dengan koma"></label>
+        <div class="row"><button class="btn primary" id="connect">Hubungkan</button><button class="btn" id="disconnect" disabled>Putuskan</button></div>
+        <p id="btStatus" class="stats">Belum terhubung</p>
+        <progress id="prog" max="100" value="0" hidden></progress>
+      </fieldset>
+      <div class="row sim">
+        <button class="btn" id="savePng">Simpan PNG hitam-putih (simulasi)</button>
+        <button class="btn" id="saveJob" disabled>Unduh data cetak (.bin)</button>
+        <button class="btn" id="print" disabled>Cetak ke printer</button>
+      </div>
+      <div class="row"><button class="btn" id="backAI">Back to AI</button><button class="btn" id="backManual2">Back to Manual Editing</button></div>
+      <p class="note">Foto tidak pernah dicetak otomatis; pencetakan hanya berjalan saat Anda menekan tombol cetak. Simpan PNG, data .bin, dan mode Simulasi tidak mengirim data ke printer. Media dan gap masih sementara sampai spesifikasi printer dipastikan.</p>
+    </div>
+  </section>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
