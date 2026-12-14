@@ -54,6 +54,11 @@ export class LocalAiClient {
     const f = new FormData(); f.append('image', colorPng, 'color.png'); if (model) f.append('model', model);
     return this._image('/remove-background', f);
   }
+  // Ketuk untuk memilih: points = [[x, y, 1|0], ...] dalam piksel gambar (1 = pilih, 0 = kecualikan).
+  segmentPoints(colorPng, points, refine = true) {
+    const f = new FormData(); f.append('image', colorPng, 'color.png'); f.append('points', JSON.stringify(points)); f.append('refine', String(refine));
+    return this._image('/segment-point', f);
+  }
   advancedCleanup({ gray, mask, level, background }) {
     const f = new FormData();
     f.append('image', gray, 'gray.png'); f.append('mask', mask, 'mask.png'); f.append('level', level); f.append('background', background);
