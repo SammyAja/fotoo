@@ -12,7 +12,7 @@ import { arrayToPng, canvasToPng, pngToArray } from './ai/LocalAiClient.js';
 
 const $ = id => document.getElementById(id);
 const settings = new PrintSettings(), P = new Pipeline();
-let lai, img = null, packed = null, job = null, panel, stage = 'manual', view = 'manual', brush = null, aiDirty = false, queued = false;
+let lai, pick = null, pickPts = [], pickKey = '', colorPng = null, img = null, packed = null, job = null, panel, stage = 'manual', view = 'manual', brush = null, aiDirty = false, queued = false;
 const dims = () => settings.dots;
 
 const SLIDERS = {
@@ -101,7 +101,11 @@ function renderThermal() {
 function drawAi() {
   const s = settings.v, { w, h } = dims(), man = P.manual(s, w, h);
   const base = P.cleaned && !P.stale ? P.cleaned : man.gray;
-  drawGray($('ai'), base, w, h, $('showMask').checked || brush ? P.mask(s, w, h) : null);
+  drawGray($('ai'), base, w, h, $('showMask').checked || brush || pick ? P.mask(s, w, h) : null);
+  if (pickKey === P.geoKey) { // tandai titik ketukan: hijau = pilih, merah = kecualikan
+    const ctx = $('ai').getContext('2d');
+    for (const [x, y, l] of pickPts) { ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fillStyle = l ? '#1fa95b' : '#d93025'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke(); }
+  }
   aiStatus();
 }
 
@@ -144,7 +148,8 @@ function goStage(name) {
   document.querySelectorAll('.step').forEach(b => b.classList.toggle('on', b.dataset.go === name));
   const v = { manual: 'manual', ai: 'ai', thermal: 'after' }[name];
   if (name !== 'ai') brush = null;
-  syncBrushButtons(); setView(v); renderView(v); aiStatus();
+  if (name !== 'ai') pick = null;
+  syncBrushButtons(); syncPickButtons(); setView(v); renderView(v); aiStatus();
   if (name === 'ai') lai?.start(); else lai?.stop();
 }
 document.querySelectorAll('.step').forEach(b => b.addEventListener('click', () => goStage(b.dataset.go)));
@@ -213,7 +218,27 @@ $('showMask').addEventListener('change', () => renderView('ai'));
 
 // Kuas koreksi area subjek
 function syncBrushButtons() { document.querySelectorAll('#brushes [data-brush]').forEach(b => b.classList.toggle('on', b.dataset.brush === brush)); }
-document.querySelectorAll('#brushes [data-brush]').forEach(b => b.addEventListener('click', () => { brush = brush === b.dataset.brush ? null : b.dataset.brush; syncBrushButtons(); renderView('ai'); }));
+document.querySelectorAll('#brushes [data-brush]').forEach(b => b.addEventListener('click', () => { brush = brush === b.dataset.brush ? null : b.dataset.brush; pick = null; syncBrushButtons(); renderView('ai'); }));
+
+// Ketuk untuk memilih orang/objek (SAM di server lokal)
+function syncPickButtons() { document.querySelectorAll('#picks [data-pick]').forEach(b => b.classList.toggle('on', b.dataset.pick === pick)); $('ai').classList.toggle('brushing', (!!brush || !!pick) && view === 'ai'); }
+document.querySelectorAll('#picks [data-pick]').forEach(b => b.addEventListener('click', () => { pick = pick === b.dataset.pick ? null : b.dataset.pick; brush = null; syncBrushButtons(); syncPickButtons(); if (pick && !lai.enabled) showError('Pilih dengan ketuk butuh server AI lokal yang online. Jalankan start-ai-server.bat lalu tekan Hubungkan.'); }));
+$('clearPick').addEventListener('click', () => { pickPts = []; P.neural = null; P.softKey = ''; aiDirty = !!P.cleaned; renderView('ai'); });
+async function selectByTap(e) {
+  if (!lai.enabled) return showError('Pilih dengan ketuk butuh server AI lokal yang online.');
+  const c = $('ai'), r = c.getBoundingClientRect(), { w, h } = dims(), geo = P.geometry(settings.v, w, h);
+  if (pickKey !== P.geoKey) { pickPts = []; pickKey = P.geoKey; colorPng = null; }
+  pickPts.push([Math.round((e.clientX - r.left) * c.width / r.width), Math.round((e.clientY - r.top) * c.height / r.height), pick === 'add' ? 1 : 0]);
+  if (!pickPts.some(p => p[2] === 1)) { renderView('ai'); return showError('Ketuk dulu pada orang yang ingin dipilih.'); }
+  showError(); $('aiInfo').textContent = 'Memilih subjek di server lokal…';
+  try {
+    colorPng ||= await canvasToPng(geo.src);
+    const res = await lai.client.segmentPoints(colorPng, pickPts);
+    P.setNeural((await pngToArray(res.blob, w, h)).map(v => v / 255)); P.clearEdits();
+    aiDirty = true; $('showMask').checked = true; lai.setLast({ device: res.meta.device, ms: (res.meta.ms || 0) + (res.meta.encoder_ms || 0) });
+  } catch (err) { pickPts.pop(); showError(err.message); }
+  renderView('ai');
+}
 $('clearEdits').addEventListener('click', () => { P.clearEdits(); aiDirty = !!P.cleaned; renderView('ai'); });
 let painting = false;
 function paint(e) {
@@ -221,7 +246,7 @@ function paint(e) {
   P.paint((e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height, settings.v.brushSize, brush === 'protect' ? 1 : -1);
   aiDirty = !!P.cleaned; schedule();
 }
-$('ai').addEventListener('pointerdown', e => { if (!brush || view !== 'ai') return; painting = true; $('ai').setPointerCapture(e.pointerId); paint(e); });
+$('ai').addEventListener('pointerdown', e => { if (pick && view === 'ai') return selectByTap(e); if (!brush || view !== 'ai') return; painting = true; $('ai').setPointerCapture(e.pointerId); paint(e); });
 $('ai').addEventListener('pointermove', e => { if (painting) paint(e); });
 $('ai').addEventListener('pointerup', () => { painting = false; });
 
